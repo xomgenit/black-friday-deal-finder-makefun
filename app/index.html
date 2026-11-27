@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DealBeacon — Black Friday 2026 deal finder</title>
+<meta name="description" content="A Black Friday and Cyber Monday 2026 deal finder: every price checked against its store, with an honest verdict on whether it is really a deal.">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="#/">
+    <span class="brand-mark" aria-hidden="true"></span>
+    <span class="brand-name">Deal<em>Beacon</em></span>
+  </a>
+  <p class="brand-sub">Black Friday · Cyber Monday 2026</p>
+</header>
+
+<section class="hero">
+  <h1>Real deals, checked.<br><span>Fake discounts, labelled.</span></h1>
+  <p class="hero-lede">
+    Every price below was read on <strong>27 November 2026</strong> from a deals source that names the store.
+    Each deal carries its sale price, its usual price, the discount, when it was checked — and an honest
+    verdict on whether it is really a deal.
+  </p>
+  <ul class="hero-stats" id="hero-stats"></ul>
+</section>
+
+<section class="controls" aria-label="Search and filters">
+  <div class="search-row">
+    <label class="search-box">
+      <span class="sr-only">Search deals</span>
+      <input id="search" type="search" placeholder="Search products, stores, categories…" autocomplete="off">
+    </label>
+    <label class="sort-box">
+      <span>Sort</span>
+      <select id="sort">
+        <option value="score">Best deal score</option>
+        <option value="discount">Biggest % off</option>
+        <option value="saving">Biggest $ saving</option>
+        <option value="price-low">Price: low to high</option>
+        <option value="price-high">Price: high to low</option>
+      </select>
+    </label>
+  </div>
+  <div class="filter-row">
+    <div class="chip-group" id="category-chips" role="group" aria-label="Category"></div>
+  </div>
+  <div class="filter-row selects">
+    <label>Store
+      <select id="store-filter"></select>
+    </label>
+    <label>Discount
+      <select id="discount-filter">
+        <option value="0">Any discount</option>
+        <option value="20">20% off or more</option>
+        <option value="30">30% off or more</option>
+        <option value="40">40% off or more</option>
+        <option value="50">50% off or more</option>
+      </select>
+    </label>
+    <label>Verdict
+      <select id="verdict-filter">
+        <option value="">Any verdict</option>
+        <option value="Record low">Record lows only</option>
+        <option value="Strong price">Strong prices</option>
+        <option value="Routine sale">Routine sales</option>
+      </select>
+    </label>
+    <button id="clear-filters" type="button">Clear all</button>
+  </div>
+  <p class="result-count" id="result-count" role="status"></p>
+</section>
+
+<main id="app"></main>
+
+<section class="method" id="method">
+  <h2>How we check a deal</h2>
+  <div class="method-grid">
+    <article>
+      <h3>Read at the source</h3>
+      <p>Each price was read on 27 November 2026 from a deals source that names the store — a store's own
+      Black Friday ad, a price-history check, or a verified deals list. The source and its check date
+      ride along on every deal.</p>
+    </article>
+    <article>
+      <h3>Usual price, not theatre</h3>
+      <p>Discounts are measured against the usual price the source compared with. For the TV picks that
+      is the three-month average Amazon price from Keepa history — not an inflated list price. When an
+      ad's percentage uses list price instead, the deal says so.</p>
+    </article>
+    <article>
+      <h3>An honest verdict</h3>
+      <p><strong>Record low</strong> means a price-history source says lowest ever. <strong>Strong price</strong>
+      means a deep cut corroborated by the source. <strong>Routine sale</strong> means the "deal" only restores
+      an earlier price, or the unit is refurbished. Every verdict carries its evidence.</p>
+    </article>
+    <article>
+      <h3>Prices move — check at checkout</h3>
+      <p>Black Friday prices change by the hour and stock runs out. Treat this board as a checked snapshot
+      from 27 November 2026 and confirm the price on the store page before you pay.</p>
+    </article>
+  </div>
+</section>
+
+<footer>
+  <p>DealBeacon — an independent deal board for Black Friday &amp; Cyber Monday 2026. Prices checked 27 Nov 2026; stores set their own prices.</p>
+</footer>
+</body>
+</html>

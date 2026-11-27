@@ -1,111 +1,120 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DealBeacon — Black Friday 2026 deal finder</title>
-<meta name="description" content="A Black Friday and Cyber Monday 2026 deal finder: every price checked against its store, with an honest verdict on whether it is really a deal.">
+<title>DealBeacon — Black Friday deals, checked by hand</title>
+<meta name="description" content="Black Friday and Cyber Monday deals with checked prices, honest verdicts, and cross-store comparison.">
 <link rel="stylesheet" href="style.css">
-<script type="module" src="app.js"></script>
 </head>
 <body>
 <header class="topbar">
-  <a class="brand" href="#/">
-    <span class="brand-mark" aria-hidden="true"></span>
-    <span class="brand-name">Deal<em>Beacon</em></span>
-  </a>
-  <p class="brand-sub">Black Friday · Cyber Monday 2026</p>
+  <div class="wrap topbar-inner">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">●</span>
+      <span class="brand-name">DealBeacon</span>
+      <span class="brand-tag">Black Friday deals, checked by hand — not by hype.</span>
+    </div>
+    <nav class="topnav" aria-label="Main">
+      <a href="#top">All deals</a>
+      <a href="#how">How we check</a>
+    </nav>
+  </div>
 </header>
 
-<section class="hero">
-  <h1>Real deals, checked.<br><span>Fake discounts, labelled.</span></h1>
-  <p class="hero-lede">
-    Every price below was read on <strong>27 November 2026</strong> from a deals source that names the store.
-    Each deal carries its sale price, its usual price, the discount, when it was checked — and an honest
-    verdict on whether it is really a deal.
-  </p>
-  <ul class="hero-stats" id="hero-stats"></ul>
-</section>
+<main id="top" class="wrap">
+  <section class="hero" id="hero" aria-labelledby="hero-title">
+    <h1 id="hero-title">Black Friday deals worth your money</h1>
+    <p class="hero-lede" id="hero-lede">Loading checked deals…</p>
+    <p class="hero-sub">Sorted by biggest saving first. Prices move all day — the check date on each card is when we last saw it. Every card says whether the deal is really a deal, and why.</p>
+    <div class="hero-stats" id="hero-stats" aria-label="Deal summary"></div>
+  </section>
 
-<section class="controls" aria-label="Search and filters">
-  <div class="search-row">
-    <label class="search-box">
-      <span class="sr-only">Search deals</span>
-      <input id="search" type="search" placeholder="Search products, stores, categories…" autocomplete="off">
-    </label>
-    <label class="sort-box">
-      <span>Sort</span>
-      <select id="sort">
-        <option value="score">Best deal score</option>
-        <option value="discount">Biggest % off</option>
-        <option value="saving">Biggest $ saving</option>
-        <option value="price-low">Price: low to high</option>
-        <option value="price-high">Price: high to low</option>
-      </select>
-    </label>
-  </div>
-  <div class="filter-row">
-    <div class="chip-group" id="category-chips" role="group" aria-label="Category"></div>
-  </div>
-  <div class="filter-row selects">
-    <label>Store
-      <select id="store-filter"></select>
-    </label>
-    <label>Discount
-      <select id="discount-filter">
-        <option value="0">Any discount</option>
-        <option value="20">20% off or more</option>
-        <option value="30">30% off or more</option>
-        <option value="40">40% off or more</option>
-        <option value="50">50% off or more</option>
-      </select>
-    </label>
-    <label>Verdict
-      <select id="verdict-filter">
-        <option value="">Any verdict</option>
-        <option value="Record low">Record lows only</option>
-        <option value="Strong price">Strong prices</option>
-        <option value="Routine sale">Routine sales</option>
-      </select>
-    </label>
-    <button id="clear-filters" type="button">Clear all</button>
-  </div>
-  <p class="result-count" id="result-count" role="status"></p>
-</section>
+  <section class="filters" id="filters" aria-label="Search and filters">
+    <div class="filter-grid">
+      <label class="field field-search">
+        <span>Search</span>
+        <input id="q" type="search" placeholder="Try &quot;AirPods&quot;, &quot;TV&quot; or &quot;KitchenAid&quot;" autocomplete="off">
+      </label>
+      <label class="field">
+        <span>Category</span>
+        <select id="f-cat"><option value="">All</option></select>
+      </label>
+      <label class="field">
+        <span>Store</span>
+        <select id="f-store"><option value="">All</option></select>
+      </label>
+      <label class="field">
+        <span>Discount</span>
+        <select id="f-disc">
+          <option value="0">Any discount</option>
+          <option value="25">25% off or more</option>
+          <option value="40">40% off or more</option>
+          <option value="50">50% off or more</option>
+          <option value="60">60% off or more</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>Verdict</span>
+        <select id="f-verdict">
+          <option value="">Any verdict</option>
+          <option value="record">Record low</option>
+          <option value="strong">Strong price</option>
+          <option value="routine">Routine sale</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>Sort by</span>
+        <select id="f-sort">
+          <option value="saving">Biggest saving</option>
+          <option value="discount">Biggest discount %</option>
+          <option value="price-low">Price: low to high</option>
+          <option value="price-high">Price: high to low</option>
+          <option value="score">Best deal score</option>
+        </select>
+      </label>
+    </div>
+    <div class="filter-row">
+      <p class="showing" id="showing" aria-live="polite">Showing deals…</p>
+      <button type="button" id="clear" class="clear-btn">Clear all filters</button>
+    </div>
+  </section>
 
-<main id="app"></main>
+  <noscript><p class="empty">DealBeacon needs JavaScript to show its checked deals. Please enable JavaScript and reload.</p></noscript>
 
-<section class="method" id="method">
-  <h2>How we check a deal</h2>
-  <div class="method-grid">
-    <article>
-      <h3>Read at the source</h3>
-      <p>Each price was read on 27 November 2026 from a deals source that names the store — a store's own
-      Black Friday ad, a price-history check, or a verified deals list. The source and its check date
-      ride along on every deal.</p>
-    </article>
-    <article>
-      <h3>Usual price, not theatre</h3>
-      <p>Discounts are measured against the usual price the source compared with. For the TV picks that
-      is the three-month average Amazon price from Keepa history — not an inflated list price. When an
-      ad's percentage uses list price instead, the deal says so.</p>
-    </article>
-    <article>
-      <h3>An honest verdict</h3>
-      <p><strong>Record low</strong> means a price-history source says lowest ever. <strong>Strong price</strong>
-      means a deep cut corroborated by the source. <strong>Routine sale</strong> means the "deal" only restores
-      an earlier price, or the unit is refurbished. Every verdict carries its evidence.</p>
-    </article>
-    <article>
-      <h3>Prices move — check at checkout</h3>
-      <p>Black Friday prices change by the hour and stock runs out. Treat this board as a checked snapshot
-      from 27 November 2026 and confirm the price on the store page before you pay.</p>
-    </article>
+  <section id="grid" class="grid" aria-label="Deals"></section>
+  <p id="empty" class="empty" hidden>No deals match those filters. Try clearing one — every deal here was checked by hand, so the list is short on purpose.</p>
+
+  <section id="detail" class="detail" hidden aria-label="Deal detail"></section>
+
+  <section id="how" class="how">
+    <h2>How we check</h2>
+    <div class="how-grid">
+      <div class="how-card">
+        <h3>Read at the store</h3>
+        <p>Each price was read on the check date shown on its card, at the store itself or in a deals source that names the store. The source is named on every deal page.</p>
+      </div>
+      <div class="how-card">
+        <h3>Honest verdicts</h3>
+        <p><strong>Record low</strong> means the lowest price we have seen for that product. <strong>Strong price</strong> means well below its usual price. <strong>Routine sale</strong> means a normal discount dressed up for Black Friday — we say so plainly.</p>
+      </div>
+      <div class="how-card">
+        <h3>Same product, every store</h3>
+        <p>When the same product is on sale at more than one store, the grid shows the best price once. Open the deal to compare every store side by side before you buy.</p>
+      </div>
+    </div>
+    <p class="how-note">Prices and stock move fast during Black Friday. Always confirm the price at the store before you pay — the link on each deal goes straight to the product.</p>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <p><strong>DealBeacon</strong> — Black Friday &amp; Cyber Monday 2026. Real deals, checked. Fake discounts, labelled.</p>
+    <p class="footer-small" id="footer-checked"></p>
   </div>
-</section>
-
-<footer>
-  <p>DealBeacon — an independent deal board for Black Friday &amp; Cyber Monday 2026. Prices checked 27 Nov 2026; stores set their own prices.</p>
 </footer>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
 </body>
 </html>

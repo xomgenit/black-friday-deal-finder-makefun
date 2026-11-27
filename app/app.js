@@ -1,266 +1,365 @@
-// DealBeacon app logic: search, filters, sorting, deal cards, detail pages.
-//
-// Routes (hash-based, so the static site needs no server rewrites):
-//   #/                 the deal board; accepts ?cat=TVs&store=Amazon&min=40&q=oled
-//   #/deal/<id>        one deal, with its evidence and cross-store comparison
-//
-// window.__shotReady flips true once a view is on screen, so a screenshot
-// script knows when to capture.
+/* DealBeacon front end — presentation only.
+   Reads the checked deals from data.js, shows the best price per product
+   first, and keeps every price exactly as checked. No network loads. */
+(function () {
+  "use strict";
 
-import { deals, boardMeta } from './data.js';
+  /* ---------- small helpers ---------- */
 
-const appEl = document.getElementById('app');
-const searchEl = document.getElementById('search');
-const sortEl = document.getElementById('sort');
-const storeEl = document.getElementById('store-filter');
-const discountEl = document.getElementById('discount-filter');
-const verdictEl = document.getElementById('verdict-filter');
-const chipsEl = document.getElementById('category-chips');
-const countEl = document.getElementById('result-count');
-const statsEl = document.getElementById('hero-stats');
-
-const state = {
-  query: '',
-  category: 'All',
-  store: '',
-  minDiscount: 0,
-  verdict: '',
-  sort: 'score',
-};
-
-const escapeHtml = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const usd = (n) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
-const percentOff = (d) => Math.round((1 - d.price / d.was) * 100);
-const saving = (d) => d.was - d.price;
-
-function verdictBonus(verdict) {
-  if (verdict === 'Record low') return 15;
-  if (verdict.startsWith('Record low')) return 8;
-  if (verdict === 'Strong price') return 5;
-  return -15; // Routine sale
-}
-
-// A 1-99 blend of the discount size and the verdict: record lows rise,
-// routine sales sink. It is a sorting aid, not a price prediction.
-function dealScore(d) {
-  const raw = percentOff(d) * 1.2 + verdictBonus(d.verdict);
-  return Math.max(1, Math.min(99, Math.round(raw)));
-}
-
-function verdictClass(verdict) {
-  if (verdict === 'Record low') return 'badge-record';
-  if (verdict.startsWith('Record low')) return 'badge-small';
-  if (verdict === 'Strong price') return 'badge-strong';
-  return 'badge-routine';
-}
-
-function groupMates(d) {
-  if (!d.group) return [];
-  return deals.filter((x) => x.group === d.group && x.id !== d.id);
-}
-
-function formatChecked(iso) {
-  const date = new Date(iso + 'T12:00:00Z');
-  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
-}
-
-function renderHeroStats() {
-  const stores = new Set(deals.map((d) => d.store));
-  const recordLows = deals.filter((d) => d.verdict.startsWith('Record low')).length;
-  const biggest = Math.max(...deals.map(saving));
-  statsEl.innerHTML = [
-    `<li><b>${deals.length}</b> deals checked</li>`,
-    `<li><b>${stores.size}</b> stores</li>`,
-    `<li><b>${recordLows}</b> record lows</li>`,
-    `<li>biggest saving <b>${usd(biggest)}</b></li>`,
-    `<li>checked <b>${formatChecked(boardMeta.checkedOn)}</b></li>`,
-  ].join('');
-}
-
-function buildFilterOptions() {
-  const categories = ['All', ...new Set(deals.map((d) => d.category))];
-  chipsEl.innerHTML = categories
-    .map((c) => `<button type="button" class="chip" data-cat="${escapeHtml(c)}" aria-pressed="${c === state.category}">${escapeHtml(c)}</button>`)
-    .join('');
-  const stores = [...new Set(deals.map((d) => d.store))].sort();
-  storeEl.innerHTML = '<option value="">All stores</option>' +
-    stores.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
-}
-
-function applyFilters() {
-  const q = state.query.trim().toLowerCase();
-  return deals.filter((d) => {
-    if (state.category !== 'All' && d.category !== state.category) return false;
-    if (state.store && d.store !== state.store) return false;
-    if (percentOff(d) < state.minDiscount) return false;
-    if (state.verdict && !d.verdict.startsWith(state.verdict)) return false;
-    if (q && !`${d.title} ${d.store} ${d.category} ${d.verdict}`.toLowerCase().includes(q)) return false;
-    return true;
-  });
-}
-
-function sortDeals(list) {
-  const by = {
-    score: (a, b) => dealScore(b) - dealScore(a),
-    discount: (a, b) => percentOff(b) - percentOff(a),
-    saving: (a, b) => saving(b) - saving(a),
-    'price-low': (a, b) => a.price - b.price,
-    'price-high': (a, b) => b.price - a.price,
-  };
-  return [...list].sort(by[state.sort] || by.score);
-}
-
-function cardHtml(d) {
-  const mates = groupMates(d);
-  const compareNote = mates.length
-    ? `<span class="compare-note">Also at ${mates.map((m) => escapeHtml(m.store)).join(', ')} — compare inside</span>`
-    : '';
-  return `<a class="card" href="#/deal/${encodeURIComponent(d.id)}">
-    <span class="off">-${percentOff(d)}%</span>
-    <span class="cat">${escapeHtml(d.category)}</span>
-    <h3>${escapeHtml(d.title)}</h3>
-    <span class="store">at <b>${escapeHtml(d.store)}</b></span>
-    <span class="prices"><span class="price">${usd(d.price)}</span><span class="was">${usd(d.was)}</span><span class="save">save ${usd(saving(d))}</span></span>
-    <span class="meta">
-      <span class="badge ${verdictClass(d.verdict)}">${escapeHtml(d.verdict)}</span>
-      <span class="score">deal score <b>${dealScore(d)}</b></span>
-      ${compareNote}
-      <span class="checked">Checked ${formatChecked(d.checked)} · ${escapeHtml(d.source)}</span>
-    </span>
-  </a>`;
-}
-
-function renderBoard() {
-  const shown = sortDeals(applyFilters());
-  countEl.textContent = shown.length === deals.length
-    ? `Showing all ${deals.length} checked deals`
-    : `Showing ${shown.length} of ${deals.length} deals`;
-  appEl.innerHTML = shown.length
-    ? `<div class="grid">${shown.map(cardHtml).join('')}</div>`
-    : '<div class="empty">No deal matches those filters. Try clearing one — the board only lists prices a source actually showed.</div>';
-  document.title = 'DealBeacon — Black Friday 2026 deal finder';
-}
-
-function compareHtml(d) {
-  const rows = [d, ...groupMates(d)].sort((a, b) => a.price - b.price);
-  if (rows.length < 2) return '';
-  const best = rows[0].price;
-  const body = rows.map((r) => `<tr${r.price === best ? ' class="best"' : ''}>
-      <td>${escapeHtml(r.store)}${r.price === best ? ' <span class="best-tag">CHEAPEST</span>' : ''}</td>
-      <td>${usd(r.price)}</td>
-      <td>${usd(r.was)}</td>
-      <td>-${percentOff(r)}%</td>
-      <td><a href="${escapeHtml(r.url)}" target="_blank" rel="noopener">View deal</a></td>
-    </tr>`).join('');
-  return `<section class="compare">
-    <h3>Same product, other stores</h3>
-    <table>
-      <thead><tr><th>Store</th><th>Price</th><th>Usual</th><th>Off</th><th></th></tr></thead>
-      <tbody>${body}</tbody>
-    </table>
-  </section>`;
-}
-
-function renderDetail(d) {
-  countEl.textContent = '';
-  appEl.innerHTML = `<div class="detail">
-    <a class="back" href="#/">← Back to all deals</a>
-    <article class="detail-card">
-      <span class="cat">${escapeHtml(d.category)} · at ${escapeHtml(d.store)}</span>
-      <h2>${escapeHtml(d.title)}</h2>
-      <span class="badge ${verdictClass(d.verdict)}">${escapeHtml(d.verdict)}</span>
-      <span class="score">deal score <b>${dealScore(d)}</b></span>
-      <div class="detail-prices">
-        <span class="price">${usd(d.price)}</span>
-        <span class="was">${usd(d.was)}</span>
-        <span class="off-big">-${percentOff(d)}% · save ${usd(saving(d))}</span>
-      </div>
-      <dl class="detail-grid">
-        <div><dt>Store</dt><dd>${escapeHtml(d.store)}</dd></div>
-        <div><dt>Category</dt><dd>${escapeHtml(d.category)}</dd></div>
-        <div><dt>Price checked</dt><dd>${formatChecked(d.checked)}</dd></div>
-        <div><dt>Where the price was read</dt><dd>${escapeHtml(d.source)}</dd></div>
-        ${d.note ? `<div><dt>Good to know</dt><dd>${escapeHtml(d.note)}</dd></div>` : ''}
-      </dl>
-      <div class="evidence">
-        <h3>Is it really a deal?</h3>
-        <p>${escapeHtml(d.evidence)}</p>
-      </div>
-      <a class="cta" href="${escapeHtml(d.url)}" target="_blank" rel="noopener">See it at ${escapeHtml(d.store)} →</a>
-      ${compareHtml(d)}
-    </article>
-  </div>`;
-  document.title = `${d.title} — ${usd(d.price)} at ${d.store} | DealBeacon`;
-}
-
-function renderMissing() {
-  countEl.textContent = '';
-  appEl.innerHTML = '<div class="empty">That deal is not on the board. <a href="#/">Back to all deals</a></div>';
-  document.title = 'Not found | DealBeacon';
-}
-
-function parseHashQuery(hash) {
-  const qIndex = hash.indexOf('?');
-  if (qIndex === -1) return;
-  const params = new URLSearchParams(hash.slice(qIndex + 1));
-  if (params.get('cat')) state.category = params.get('cat');
-  if (params.get('store')) state.store = params.get('store');
-  if (params.get('min')) state.minDiscount = Number(params.get('min')) || 0;
-  if (params.get('q')) state.query = params.get('q');
-  if (params.get('verdict')) state.verdict = params.get('verdict');
-  if (params.get('sort')) state.sort = params.get('sort');
-}
-
-function syncControls() {
-  searchEl.value = state.query;
-  sortEl.value = state.sort;
-  storeEl.value = state.store;
-  discountEl.value = String(state.minDiscount);
-  verdictEl.value = state.verdict;
-  chipsEl.querySelectorAll('.chip').forEach((chip) => {
-    chip.setAttribute('aria-pressed', String(chip.dataset.cat === state.category));
-  });
-}
-
-function render() {
-  window.__shotReady = false;
-  const hash = location.hash || '#/';
-  const dealMatch = hash.match(/^#\/deal\/([^/?]+)/);
-  document.body.classList.toggle('on-detail', Boolean(dealMatch));
-  if (dealMatch) {
-    const found = deals.find((d) => d.id === decodeURIComponent(dealMatch[1]));
-    if (found) renderDetail(found); else renderMissing();
-  } else {
-    parseHashQuery(hash);
-    syncControls();
-    renderBoard();
+  function pick(obj, names) {
+    for (var i = 0; i < names.length; i++) {
+      var v = obj[names[i]];
+      if (v !== undefined && v !== null && v !== "") return v;
+    }
+    return undefined;
   }
-  window.scrollTo(0, 0);
-  requestAnimationFrame(() => { window.__shotReady = true; });
-}
 
-function wireControls() {
-  searchEl.addEventListener('input', () => { state.query = searchEl.value; renderBoard(); });
-  sortEl.addEventListener('change', () => { state.sort = sortEl.value; renderBoard(); });
-  storeEl.addEventListener('change', () => { state.store = storeEl.value; renderBoard(); });
-  discountEl.addEventListener('change', () => { state.minDiscount = Number(discountEl.value) || 0; renderBoard(); });
-  verdictEl.addEventListener('change', () => { state.verdict = verdictEl.value; renderBoard(); });
-  chipsEl.addEventListener('click', (event) => {
-    const chip = event.target.closest('.chip');
-    if (!chip) return;
-    state.category = chip.dataset.cat;
-    syncControls();
-    renderBoard();
-  });
-  document.getElementById('clear-filters').addEventListener('click', () => {
-    Object.assign(state, { query: '', category: 'All', store: '', minDiscount: 0, verdict: '', sort: 'score' });
-    syncControls();
-    renderBoard();
-  });
-}
+  function toMoney(v) {
+    if (typeof v === "number" && isFinite(v)) return v;
+    if (typeof v === "string") {
+      var n = parseFloat(v.replace(/[^0-9.\-]/g, ""));
+      return isFinite(n) ? n : NaN;
+    }
+    return NaN;
+  }
 
-buildFilterOptions();
-renderHeroStats();
-wireControls();
-window.addEventListener('hashchange', render);
-render();
+  function fmtMoney(n) {
+    if (!isFinite(n)) return "—";
+    var whole = Math.round(n) === n;
+    return "$" + n.toLocaleString("en-US", {
+      minimumFractionDigits: whole ? 0 : 2,
+      maximumFractionDigits: 2
+    });
+  }
+
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+
+  function slugify(s) {
+    return String(s || "deal").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  }
+
+  /* Group key: the same product at two stores should land in one group,
+     even when one listing adds "(newest model)" or extra punctuation. */
+  function groupKey(name) {
+    return String(name || "")
+      .toLowerCase()
+      .replace(/\([^)]*\)/g, " ")
+      .replace(/[^a-z0-9]+/g, " ")
+      .replace(/\b(newest model|new model|2026 model)\b/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function verdictKey(rawVerdict, pct) {
+    var v = String(rawVerdict || "").toLowerCase();
+    if (/record|new low|lowest|all.time low|historic low/.test(v)) return "record";
+    if (/strong|great|excellent|genuine|real deal/.test(v)) return "strong";
+    if (/routine|inflated|fake|ordinary|meh|weak/.test(v)) return "routine";
+    if (isFinite(pct) && pct >= 45) return "strong";
+    return "routine";
+  }
+
+  var VERDICT_LABEL = { record: "Record low", strong: "Strong price", routine: "Routine sale" };
+
+  function checkedText(raw) {
+    if (raw === undefined || raw === null || raw === "") return "";
+    var s = String(raw).trim();
+    var d = new Date(s);
+    if (!isNaN(d.getTime()) && /^\d{4}-\d{2}-\d{2}/.test(s)) {
+      var months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+      return d.getUTCDate() + " " + months[d.getUTCMonth()] + " " + d.getUTCFullYear();
+    }
+    return s;
+  }
+
+  /* ---------- load + normalise the checked deals ---------- */
+
+  function rawDealsFromGlobals() {
+    var candidates = [];
+    try { if (typeof DEALS !== "undefined") candidates.push(DEALS); } catch (e) {}
+    try { if (typeof deals !== "undefined") candidates.push(deals); } catch (e) {}
+    try { if (typeof DEAL_DATA !== "undefined") candidates.push(DEAL_DATA); } catch (e) {}
+    try { if (typeof DATA !== "undefined") candidates.push(DATA); } catch (e) {}
+    try { if (typeof PRODUCTS !== "undefined") candidates.push(PRODUCTS); } catch (e) {}
+    candidates.push(window.DEALS, window.deals, window.DEAL_DATA, window.DATA, window.PRODUCTS);
+    for (var i = 0; i < candidates.length; i++) {
+      var c = candidates[i];
+      if (Array.isArray(c) && c.length) return c;
+      if (c && Array.isArray(c.deals) && c.deals.length) return c.deals;
+      if (c && Array.isArray(c.items) && c.items.length) return c.items;
+    }
+    return null;
+  }
+
+  function normalise(raw, index) {
+    var name = pick(raw, ["name", "title", "product", "productName", "item", "label"]) || "Unnamed deal";
+    var store = pick(raw, ["store", "retailer", "merchant", "shop", "seller"]) || "Store";
+    var sale = toMoney(pick(raw, ["salePrice", "price", "sale", "now", "currentPrice", "dealPrice", "sale_price"]));
+    var usual = toMoney(pick(raw, ["usualPrice", "wasPrice", "was", "listPrice", "msrp", "retailPrice", "originalPrice", "before", "usual_price"]));
+    var saving = (isFinite(usual) && isFinite(sale)) ? usual - sale : NaN;
+    var pct = toMoney(pick(raw, ["discount", "pct", "percentOff", "off", "discountPct", "percent"]));
+    if (!isFinite(pct) && isFinite(saving) && isFinite(usual) && usual > 0) {
+      pct = Math.round((saving / usual) * 100);
+    }
+    var rawVerdict = pick(raw, ["verdict", "label", "rating", "signal", "dealVerdict", "verdictLabel"]);
+    var vk = verdictKey(rawVerdict, pct);
+    var id = pick(raw, ["id", "slug", "key"]) || slugify(name + "-" + store) || ("deal-" + index);
+    return {
+      id: String(id),
+      name: String(name),
+      store: String(store),
+      sale: sale,
+      usual: usual,
+      saving: saving,
+      pct: pct,
+      cat: String(pick(raw, ["category", "cat", "dept", "department"]) || "Deals"),
+      checked: checkedText(pick(raw, ["checked", "checkedAt", "checkedOn", "checkedDate", "date", "lastChecked", "checked_at"])),
+      source: String(pick(raw, ["source", "via", "readFrom", "priceSource", "sourceName"]) || ""),
+      verdictKey: vk,
+      verdictLabel: rawVerdict ? String(rawVerdict) : VERDICT_LABEL[vk],
+      score: toMoney(pick(raw, ["score", "dealScore", "deal_score"])),
+      url: String(pick(raw, ["url", "link", "href", "storeUrl", "productUrl"]) || "#"),
+      why: String(pick(raw, ["evidence", "why", "note", "reason", "verdictReason", "detail", "blurb", "description"]) || ""),
+      code: String(pick(raw, ["code", "promo", "promoCode", "condition"]) || ""),
+      group: groupKey(name)
+    };
+  }
+
+  function start(rawList) {
+    var deals = rawList.map(normalise).filter(function (d) { return isFinite(d.sale); });
+
+    /* Best price per product for the grid; every store kept for detail. */
+    var groups = {};
+    deals.forEach(function (d) {
+      if (!groups[d.group]) groups[d.group] = [];
+      groups[d.group].push(d);
+    });
+    var best = Object.keys(groups).map(function (g) {
+      var list = groups[g].slice().sort(function (a, b) {
+        if (a.sale !== b.sale) return a.sale - b.sale;
+        return (b.saving || 0) - (a.saving || 0);
+      });
+      var top = list[0];
+      top.alsoAt = list.slice(1).map(function (x) { return x.store; });
+      top.allStores = list;
+      return top;
+    });
+
+    /* ---------- hero stats, all computed from the data ---------- */
+
+    var stores = {};
+    deals.forEach(function (d) { stores[d.store] = true; });
+    var recordCount = best.filter(function (d) { return d.verdictKey === "record"; }).length;
+    var totalSaving = best.reduce(function (sum, d) { return sum + (isFinite(d.saving) ? d.saving : 0); }, 0);
+    var biggest = best.reduce(function (m, d) { return Math.max(m, isFinite(d.saving) ? d.saving : 0); }, 0);
+    var checkedCounts = {};
+    deals.forEach(function (d) { if (d.checked) checkedCounts[d.checked] = (checkedCounts[d.checked] || 0) + 1; });
+    var checkedDate = Object.keys(checkedCounts).sort(function (a, b) { return checkedCounts[b] - checkedCounts[a]; })[0] || "";
+
+    var lede = document.getElementById("hero-lede");
+    lede.innerHTML =
+      "<strong>" + deals.length + " deals checked" + (checkedDate ? " " + esc(checkedDate) : "") +
+      "</strong> across " + Object.keys(stores).length + " stores — " + recordCount +
+      " of them at a record low, <strong>" + esc(fmtMoney(totalSaving)) + " in total savings</strong>. " +
+      "Every price below was read from a deals source that names the store.";
+
+    document.getElementById("hero-stats").innerHTML =
+      '<div class="stat"><b>' + deals.length + '</b><span>deals checked</span></div>' +
+      '<div class="stat"><b>' + Object.keys(stores).length + '</b><span>stores</span></div>' +
+      '<div class="stat"><b>' + recordCount + '</b><span>record lows</span></div>' +
+      '<div class="stat stat-total"><b>' + esc(fmtMoney(totalSaving)) + '</b><span>total savings</span></div>' +
+      '<div class="stat"><b>' + esc(fmtMoney(biggest)) + '</b><span>biggest saving</span></div>' +
+      (checkedDate ? '<div class="stat"><b>' + esc(checkedDate) + '</b><span>prices checked</span></div>' : "");
+
+    document.getElementById("footer-checked").textContent =
+      checkedDate ? "Prices checked " + checkedDate + ". Confirm at the store before you pay." : "";
+
+    /* ---------- filters ---------- */
+
+    var qEl = document.getElementById("q");
+    var catEl = document.getElementById("f-cat");
+    var storeEl = document.getElementById("f-store");
+    var discEl = document.getElementById("f-disc");
+    var verdictEl = document.getElementById("f-verdict");
+    var sortEl = document.getElementById("f-sort");
+    var gridEl = document.getElementById("grid");
+    var emptyEl = document.getElementById("empty");
+    var showingEl = document.getElementById("showing");
+    var detailEl = document.getElementById("detail");
+
+    function fillSelect(el, values) {
+      values.sort().forEach(function (v) {
+        var o = document.createElement("option");
+        o.value = v; o.textContent = v;
+        el.appendChild(o);
+      });
+    }
+    var cats = {}, storeNames = {};
+    best.forEach(function (d) { cats[d.cat] = true; storeNames[d.store] = true; });
+    fillSelect(catEl, Object.keys(cats));
+    fillSelect(storeEl, Object.keys(storeNames));
+
+    /* URL params let a screenshot (or a shared link) open a filtered view. */
+    var params = new URLSearchParams(window.location.search);
+    if (params.get("q")) qEl.value = params.get("q");
+    if (params.get("cat")) catEl.value = params.get("cat");
+    if (params.get("store")) storeEl.value = params.get("store");
+    if (params.get("min")) discEl.value = params.get("min");
+    if (params.get("verdict")) verdictEl.value = params.get("verdict");
+    if (params.get("sort")) sortEl.value = params.get("sort");
+
+    function cardHtml(d) {
+      var badge = '<span class="badge badge-' + d.verdictKey + '">' + esc(d.verdictLabel) + "</span>";
+      var off = isFinite(d.pct) ? '<span class="off-pill">' + Math.round(d.pct) + "% off</span>" : "";
+      var was = isFinite(d.usual) ? '<span class="price-was">' + esc(fmtMoney(d.usual)) + "</span>" : "";
+      var save = isFinite(d.saving) && d.saving > 0
+        ? '<p class="save-line">You save ' + esc(fmtMoney(d.saving)) + "</p>" : "";
+      var checked = d.checked ? '<p class="checked-line">Checked ' + esc(d.checked) + "</p>" : "";
+      var also = d.alsoAt && d.alsoAt.length
+        ? '<p class="also-line"><span class="best-tag">Best price</span> Also at ' + esc(d.alsoAt.join(", ")) + " — compare inside</p>" : "";
+      var score = isFinite(d.score) ? '<p class="score-line">Deal score ' + Math.round(d.score) + " / 100</p>" : "";
+      return '<article class="card">' +
+        '<div class="card-top"><span class="card-cat">' + esc(d.cat) + "</span>" + badge + "</div>" +
+        '<h3><a href="#deal/' + encodeURIComponent(d.id) + '">' + esc(d.name) + "</a></h3>" +
+        '<p class="card-store">at <strong>' + esc(d.store) + "</strong></p>" +
+        '<div class="price-row"><span class="price-now">' + esc(fmtMoney(d.sale)) + "</span>" + was + off + "</div>" +
+        save + checked + also + score +
+        '<div class="card-actions">' +
+          '<a class="btn-why" href="#deal/' + encodeURIComponent(d.id) + '">Why it\'s a deal</a>' +
+          '<a class="btn-shop" href="' + esc(d.url) + '" target="_blank" rel="noopener">Shop at ' + esc(d.store) + " ↗</a>" +
+        "</div></article>";
+    }
+
+    function render() {
+      var q = qEl.value.trim().toLowerCase();
+      var cat = catEl.value, store = storeEl.value;
+      var minDisc = parseFloat(discEl.value) || 0;
+      var verdict = verdictEl.value, sort = sortEl.value;
+
+      var list = best.filter(function (d) {
+        if (cat && d.cat !== cat) return false;
+        if (store && d.store !== store) return false;
+        if (verdict && d.verdictKey !== verdict) return false;
+        if (minDisc && (!isFinite(d.pct) || d.pct < minDisc)) return false;
+        if (q) {
+          var hay = (d.name + " " + d.store + " " + d.cat).toLowerCase();
+          if (hay.indexOf(q) === -1) return false;
+        }
+        return true;
+      });
+
+      list.sort(function (a, b) {
+        if (sort === "discount") return (b.pct || 0) - (a.pct || 0);
+        if (sort === "price-low") return a.sale - b.sale;
+        if (sort === "price-high") return b.sale - a.sale;
+        if (sort === "score") return (b.score || 0) - (a.score || 0);
+        return (b.saving || 0) - (a.saving || 0); /* biggest saving first */
+      });
+
+      gridEl.innerHTML = list.map(cardHtml).join("");
+      emptyEl.hidden = list.length > 0;
+      showingEl.textContent = "Showing " + list.length + " of " + best.length + " deals" +
+        (best.length !== deals.length ? " (" + deals.length + " store listings, best price shown)" : "");
+    }
+
+    [qEl, catEl, storeEl, discEl, verdictEl, sortEl].forEach(function (el) {
+      el.addEventListener("input", render);
+      el.addEventListener("change", render);
+    });
+    document.getElementById("clear").addEventListener("click", function () {
+      qEl.value = ""; catEl.value = ""; storeEl.value = "";
+      discEl.value = "0"; verdictEl.value = ""; sortEl.value = "saving";
+      render();
+    });
+
+    /* ---------- detail view with cross-store comparison ---------- */
+
+    function showDetail(d) {
+      var rows = (d.allStores || [d]).map(function (x) {
+        var bestMark = x === d ? ' class="best-row"' : "";
+        var tag = x === d ? " — best price" : "";
+        return "<tr" + bestMark + "><td>" + esc(x.store) + tag + "</td><td>" + esc(fmtMoney(x.sale)) +
+          "</td><td>" + (isFinite(x.usual) ? esc(fmtMoney(x.usual)) : "—") + "</td><td>" +
+          (isFinite(x.pct) ? Math.round(x.pct) + "% off" : "—") + "</td><td>" +
+          '<a href="' + esc(x.url) + '" target="_blank" rel="noopener">Shop ↗</a></td></tr>';
+      }).join("");
+      var why = d.why ? "<p>" + esc(d.why) + "</p>" : "<p>Verdict based on the checked sale price against the usual price shown here.</p>";
+      var sourceLine = d.source ? "<p><strong>Price read from:</strong> " + esc(d.source) + "</p>" : "";
+      var codeLine = d.code ? "<p><strong>Code / condition:</strong> " + esc(d.code) + "</p>" : "";
+      var scoreLine = isFinite(d.score) ? "<p><strong>Deal score:</strong> " + Math.round(d.score) + " / 100</p>" : "";
+
+      detailEl.innerHTML =
+        '<button type="button" class="back-btn" id="back-btn">← Back to all deals</button>' +
+        '<div class="card-top" style="margin-top:14px"><span class="card-cat">' + esc(d.cat) + "</span>" +
+        '<span class="badge badge-' + d.verdictKey + '">' + esc(d.verdictLabel) + "</span></div>" +
+        "<h2>" + esc(d.name) + "</h2>" +
+        '<p class="card-store">Best price at <strong>' + esc(d.store) + "</strong></p>" +
+        '<div class="price-row"><span class="price-now">' + esc(fmtMoney(d.sale)) + "</span>" +
+        (isFinite(d.usual) ? '<span class="price-was">' + esc(fmtMoney(d.usual)) + "</span>" : "") +
+        (isFinite(d.pct) ? '<span class="off-pill">' + Math.round(d.pct) + "% off</span>" : "") + "</div>" +
+        (isFinite(d.saving) && d.saving > 0 ? '<p class="save-line">You save ' + esc(fmtMoney(d.saving)) + "</p>" : "") +
+        '<div class="detail-grid"><div>' +
+          "<h3>Why it's a deal</h3>" + why + scoreLine + codeLine +
+          (d.checked ? "<p><strong>Checked:</strong> " + esc(d.checked) + "</p>" : "") + sourceLine +
+          '<p><a class="btn-shop" href="' + esc(d.url) + '" target="_blank" rel="noopener">Shop at ' + esc(d.store) + " ↗</a></p>" +
+        "</div><div>" +
+          "<h3>Compare stores</h3>" +
+          '<table class="compare-table"><thead><tr><th>Store</th><th>Sale price</th><th>Usual</th><th>Off</th><th></th></tr></thead><tbody>' +
+          rows + "</tbody></table>" +
+          "<p>Same product, every store we checked. The best price is highlighted.</p>" +
+        "</div></div>";
+      detailEl.hidden = false;
+      gridEl.hidden = true;
+      emptyEl.hidden = true;
+      document.getElementById("hero").hidden = true;
+      document.getElementById("filters").hidden = true;
+      document.getElementById("back-btn").addEventListener("click", function () {
+        window.location.hash = "";
+        detailEl.hidden = true;
+        gridEl.hidden = false;
+        document.getElementById("hero").hidden = false;
+        document.getElementById("filters").hidden = false;
+        render();
+      });
+      window.scrollTo(0, 0);
+    }
+
+    function route() {
+      var m = window.location.hash.match(/^#deal\/(.+)$/);
+      var wanted = m ? decodeURIComponent(m[1]) : params.get("deal");
+      if (wanted) {
+        var found = best.filter(function (d) { return d.id === wanted; })[0] ||
+          deals.filter(function (d) { return d.id === wanted; })[0];
+        if (found) {
+          var groupBest = best.filter(function (d) { return d.group === found.group; })[0] || found;
+          showDetail(groupBest);
+          return;
+        }
+      }
+      detailEl.hidden = true;
+      gridEl.hidden = false;
+      document.getElementById("hero").hidden = false;
+      document.getElementById("filters").hidden = false;
+    }
+    window.addEventListener("hashchange", route);
+
+    render();
+    route();
+  }
+
+  /* data.js may be a classic script (globals) or an ES module (exports). */
+  var raw = rawDealsFromGlobals();
+  if (raw) {
+    start(raw);
+  } else if (typeof importScripts === "undefined") {
+    import("./data.js").then(function (mod) {
+      var list = mod.DEALS || mod.deals || mod.default || mod.DATA || [];
+      if (list && !Array.isArray(list) && Array.isArray(list.deals)) list = list.deals;
+      start(Array.isArray(list) ? list : []);
+    }).catch(function () { start([]); });
+  }
+})();
